@@ -1,0 +1,293 @@
+import { Link, Navigate } from "react-router-dom";
+import { Icon } from "../components/Icon";
+
+function getFieldIcon(field) {
+  if (field === "AI") return "spark";
+  if (field === "Business") return "bulb";
+  return "rocket";
+}
+
+export function MyProjectsPage({
+  user,
+  dashboard,
+  onToggleProjectStatus,
+  onRespondJoinRequest,
+  onRespondInvite,
+  onFindTeammatesForProject,
+}) {
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const { ownedProjects, myJoinRequests, myInvitations } = dashboard;
+
+  return (
+    <section className="auth-page">
+      <div className="wrap">
+        <div className="section-head-row">
+          <div className="sh" style={{ marginBottom: 0 }}>
+            <h2>My Projects &amp; Team Building</h2>
+            <p>
+              Manage projects you own, review incoming join requests, or accept invitations.
+            </p>
+          </div>
+          <Link to="/start-project" className="btn btn-p">
+            <Icon name="bulb" />
+            Start a Project
+          </Link>
+        </div>
+
+        {/* Owned Projects */}
+        <div className="manage-block">
+          <h3 className="block-title">Projects You Own ({ownedProjects.length})</h3>
+
+          {ownedProjects.length === 0 ? (
+            <div className="card empty-card">
+              <p>
+                You haven&apos;t proposed a project yet. Start a project to unlock team
+                invites and receive join requests from students.
+              </p>
+              <div>
+                <Link to="/start-project" className="btn btn-p">
+                  Start Your First Project
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="manage-grid">
+              {ownedProjects.map((project) => {
+                const isOpen = project.status === "open";
+                const joined = Math.max(1, project.maxMembers - project.openSpots);
+                const progress = Math.min(100, (joined / project.maxMembers) * 100);
+                const pendingRequests = project.requests.filter((r) => r.status === "pending");
+
+                return (
+                  <article className="card manage-card" key={project.id}>
+                    <div className="mrow">
+                      <div className="ic">
+                        <Icon name={getFieldIcon(project.field)} />
+                      </div>
+                      <div>
+                        <h3>{project.title}</h3>
+                        <p>{project.field}</p>
+                      </div>
+                      <span className={`status-pill ${isOpen ? "open" : "closed"}`}>
+                        {isOpen ? "Open" : "Closed"}
+                      </span>
+                    </div>
+
+                    <p>{project.description}</p>
+
+                    <div className="chips">
+                      {project.need.map((skill) => (
+                        <span className="chip" key={skill}>
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="bar" aria-hidden="true">
+                      <i style={{ width: `${progress}%` }} />
+                    </div>
+
+                    <div className="meta">
+                      <span>
+                        <Icon name="users" />
+                        {joined}/{project.maxMembers} joined
+                      </span>
+                      <span>
+                        <Icon name="clock" />
+                        {project.openSpots} open
+                      </span>
+                    </div>
+
+                    <div className="manage-actions">
+                      <button
+                        type="button"
+                        className="btn btn-p"
+                        onClick={() => onFindTeammatesForProject(project)}
+                      >
+                        <Icon name="search" />
+                        Find Matching Teammates
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-o"
+                        onClick={() =>
+                          onToggleProjectStatus(project.id, isOpen ? "closed" : "open")
+                        }
+                      >
+                        {isOpen ? "Close Project" : "Reopen Project"}
+                      </button>
+                    </div>
+
+                    {/* Incoming Join Requests */}
+                    <div className="subpanel">
+                      <h4>
+                        Join Requests ({pendingRequests.length} pending)
+                      </h4>
+                      {project.requests.length === 0 ? (
+                        <p className="subpanel-empty">
+                          No students have requested to join yet.
+                        </p>
+                      ) : (
+                        <ul className="request-list">
+                          {project.requests.map((req) => (
+                            <li key={req.student.id} className="request-item">
+                              <div className="request-info">
+                                <strong>{req.student.name}</strong>
+                                <span>
+                                  {req.student.role} · {req.student.hoursPerWeek} h/week
+                                </span>
+                                <div className="chips" style={{ marginTop: 6 }}>
+                                  {req.student.skills.slice(0, 4).map((sk) => (
+                                    <span className="chip mini-chip" key={sk}>
+                                      {sk}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {req.status === "pending" ? (
+                                <div className="request-btns">
+                                  <button
+                                    type="button"
+                                    className="btn btn-p btn-sm"
+                                    onClick={() =>
+                                      onRespondJoinRequest(
+                                        project.id,
+                                        req.student.id,
+                                        "accept"
+                                      )
+                                    }
+                                  >
+                                    Accept
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-o btn-sm"
+                                    onClick={() =>
+                                      onRespondJoinRequest(
+                                        project.id,
+                                        req.student.id,
+                                        "decline"
+                                      )
+                                    }
+                                  >
+                                    Decline
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className={`status-pill ${req.status}`}>
+                                  {req.status}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {/* Sent Invites */}
+                    <div className="subpanel">
+                      <h4>Sent Invitations ({project.invites.length})</h4>
+                      {project.invites.length === 0 ? (
+                        <p className="subpanel-empty">
+                          Click &ldquo;Find Matching Teammates&rdquo; above to invite students to this project.
+                        </p>
+                      ) : (
+                        <ul className="mini-list">
+                          {project.invites.map((inv) => (
+                            <li key={inv.student.id}>
+                              <div>
+                                <strong>{inv.student.name}</strong>{" "}
+                                <span>· {inv.student.role}</span>
+                              </div>
+                              <span className={`status-pill ${inv.status}`}>
+                                {inv.status}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom 2 columns: Invitations Received & Your Join Requests */}
+        <div className="profile-layout" style={{ marginTop: 32 }}>
+          <div className="card">
+            <h3>Invitations For You ({myInvitations.length})</h3>
+            {myInvitations.length === 0 ? (
+              <p>
+                No project owners have invited you yet. Make sure your skills are up to date in{" "}
+                <Link to="/profile">your profile</Link>.
+              </p>
+            ) : (
+              <ul className="request-list">
+                {myInvitations.map((inv) => (
+                  <li key={inv.projectId} className="request-item">
+                    <div className="request-info">
+                      <strong>{inv.title}</strong>
+                      <span>
+                        by {inv.ownerName} · {inv.field}
+                      </span>
+                    </div>
+                    {inv.status === "pending" ? (
+                      <div className="request-btns">
+                        <button
+                          type="button"
+                          className="btn btn-p btn-sm"
+                          onClick={() => onRespondInvite(inv.projectId, "accept")}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-o btn-sm"
+                          onClick={() => onRespondInvite(inv.projectId, "decline")}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    ) : (
+                      <span className={`status-pill ${inv.status}`}>{inv.status}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="card">
+            <h3>Your Join Requests ({myJoinRequests.length})</h3>
+            {myJoinRequests.length === 0 ? (
+              <p>
+                You haven&apos;t requested to join any projects yet.{" "}
+                <Link to="/#projects">Explore open projects</Link>.
+              </p>
+            ) : (
+              <ul className="mini-list">
+                {myJoinRequests.map((req) => (
+                  <li key={req.projectId}>
+                    <div>
+                      <strong>{req.title}</strong>
+                      <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+                        by {req.ownerName} · {req.field}
+                      </div>
+                    </div>
+                    <span className={`status-pill ${req.status}`}>{req.status}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

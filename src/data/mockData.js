@@ -1,3 +1,12 @@
+export const FIELD_OPTIONS = [
+  "AI",
+  "Robotics",
+  "Software",
+  "Business",
+  "Design",
+  "Education",
+];
+
 export const ROLE_OPTIONS = [
   "AI Engineer",
   "Full-Stack Developer",

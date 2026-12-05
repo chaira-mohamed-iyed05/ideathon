@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Icon } from "./Icon";
 
 export function Hero() {
@@ -11,17 +12,17 @@ export function Hero() {
           </div>
           <h1>Great Ideas Need Great Teams.</h1>
           <p>
-            Discover projects, connect with talented students, and find the perfect
-            teammates to bring your ideas to life.
+            Propose a project, discover ideas looking for teammates, and build a balanced
+            squad to bring your idea to life.
           </p>
           <div className="ctas">
-            <a href="#projects" className="btn btn-p">
+            <Link to="/start-project" className="btn btn-p">
+              <Icon name="bulb" />
+              Start a Project
+            </Link>
+            <a href="#projects" className="btn btn-g">
               <Icon name="search" />
-              Find a Project
-            </a>
-            <a href="#teammates" className="btn btn-g">
-              <Icon name="users" />
-              Build My Team
+              Explore Projects
             </a>
           </div>
         </div>

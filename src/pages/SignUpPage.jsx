@@ -82,7 +82,7 @@ export function SignUpPage({ onSignup }) {
           <div className="auth-aside">
             <div className="tag">
               <Icon name="spark" />
-              Create your TeamUp account
+              Create your CollabU account
             </div>
             <h1>Build your student profile once. Get matched everywhere.</h1>
             <p>
@@ -92,7 +92,7 @@ export function SignUpPage({ onSignup }) {
             <ul className="auth-perks">
               <li>
                 <Icon name="check" />
-                Saved directly to your local TeamUp database
+                Saved directly to your local CollabU database
               </li>
               <li>
                 <Icon name="check" />

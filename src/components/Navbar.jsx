@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { CollabULogo } from "./CollabULogo";
 import { Icon } from "./Icon";
 
-export function Navbar({ user, onLogout }) {
+export function Navbar({ user, notificationCount, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -27,10 +28,7 @@ export function Navbar({ user, onLogout }) {
       <div className="wrap">
         <nav>
           <Link className="logo" to="/" onClick={closeMenu}>
-            <b>
-              <Icon name="users" />
-            </b>
-            TeamUp
+            <CollabULogo />
           </Link>
 
           <button
@@ -48,17 +46,23 @@ export function Navbar({ user, onLogout }) {
               Home
             </a>
             <a href="/#projects" onClick={(e) => handleSectionClick(e, "projects")}>
-              Explore Projects
+              Projects
             </a>
             <a href="/#teammates" onClick={(e) => handleSectionClick(e, "teammates")}>
-              Find Teammates
+              Teammates
             </a>
-            <a href="/#how" onClick={(e) => handleSectionClick(e, "how")}>
-              How It Works
-            </a>
+            <Link className="nav-link" to="/start-project" onClick={closeMenu}>
+              Start a Project
+            </Link>
 
             {user ? (
               <>
+                <Link className="nav-link" to="/my-projects" onClick={closeMenu}>
+                  My Projects
+                  {notificationCount > 0 && (
+                    <span className="nav-badge">{notificationCount}</span>
+                  )}
+                </Link>
                 <Link className="user-pill" to="/profile" onClick={closeMenu}>
                   <Icon name="user" />
                   {user.name}

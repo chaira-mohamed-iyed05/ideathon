@@ -36,23 +36,39 @@ db.exec(`
     open_spots INTEGER NOT NULL,
     max_members INTEGER NOT NULL,
     owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'open',
     created_at TEXT NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS project_requests (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, project_id)
   );
 
-  CREATE TABLE IF NOT EXISTS student_invites (
+  CREATE TABLE IF NOT EXISTS project_invites (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     from_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     to_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending',
     created_at TEXT NOT NULL,
-    PRIMARY KEY (from_user_id, to_user_id)
+    PRIMARY KEY (project_id, to_user_id)
   );
 `);
+
+function ensureColumn(table, column, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!columns.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+ensureColumn("projects", "status", "TEXT NOT NULL DEFAULT 'open'");
+ensureColumn("project_requests", "status", "TEXT NOT NULL DEFAULT 'pending'");
+ensureColumn("project_requests", "note", "TEXT NOT NULL DEFAULT ''");
 
 const SEED_STUDENTS = [
   {
@@ -126,6 +142,7 @@ const SEED_PROJECTS = [
     need: ["NLP", "Python", "UI/UX"],
     openSpots: 2,
     maxMembers: 5,
+    ownerEmail: "sara.l@univ-batna2.dz",
   },
   {
     id: "solar-weather-station",
@@ -135,6 +152,7 @@ const SEED_PROJECTS = [
     need: ["Electronics", "IoT", "Web"],
     openSpots: 3,
     maxMembers: 4,
+    ownerEmail: "yacine.b@univ-batna2.dz",
   },
   {
     id: "studybuddy-mobile-app",
@@ -144,6 +162,7 @@ const SEED_PROJECTS = [
     need: ["Flutter", "Firebase", "Design"],
     openSpots: 2,
     maxMembers: 4,
+    ownerEmail: "nassim.r@univ-batna2.dz",
   },
   {
     id: "green-startup-pitch",
@@ -153,6 +172,7 @@ const SEED_PROJECTS = [
     need: ["Marketing", "Finance", "Design"],
     openSpots: 2,
     maxMembers: 3,
+    ownerEmail: "lina.m@univ-batna2.dz",
   },
   {
     id: "medical-image-classifier",
@@ -162,6 +182,7 @@ const SEED_PROJECTS = [
     need: ["PyTorch", "Data", "Research"],
     openSpots: 2,
     maxMembers: 4,
+    ownerEmail: "omar.t@univ-batna2.dz",
   },
   {
     id: "line-following-rescue-robot",
@@ -171,6 +192,7 @@ const SEED_PROJECTS = [
     need: ["Arduino", "C++", "Mechanics"],
     openSpots: 3,
     maxMembers: 5,
+    ownerEmail: "yacine.b@univ-batna2.dz",
   },
 ];
 
@@ -200,15 +222,17 @@ function seedInitialData() {
     }
   }
 
+  const getUserByEmail = db.prepare("SELECT id FROM users WHERE email = ?");
   const projectCount = db.prepare("SELECT COUNT(*) AS count FROM projects").get().count;
   if (projectCount === 0) {
     const insertProject = db.prepare(`
-      INSERT INTO projects (id, title, field, description, need, open_spots, max_members, owner_id, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
+      INSERT INTO projects (id, title, field, description, need, open_spots, max_members, owner_id, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)
     `);
     const now = new Date().toISOString();
 
     for (const project of SEED_PROJECTS) {
+      const owner = getUserByEmail.get(project.ownerEmail);
       insertProject.run(
         project.id,
         project.title,
@@ -217,8 +241,20 @@ function seedInitialData() {
         JSON.stringify(project.need),
         project.openSpots,
         project.maxMembers,
+        owner?.id ?? null,
         now
       );
+    }
+  } else {
+    // Backfill owner_id on existing seeded projects if null
+    const assignOwner = db.prepare(
+      "UPDATE projects SET owner_id = ? WHERE id = ? AND owner_id IS NULL"
+    );
+    for (const project of SEED_PROJECTS) {
+      const owner = getUserByEmail.get(project.ownerEmail);
+      if (owner) {
+        assignOwner.run(owner.id, project.id);
+      }
     }
   }
 }
@@ -267,6 +303,9 @@ export function formatProject(row) {
     openSpots: row.open_spots,
     maxMembers: row.max_members,
     ownerId: row.owner_id,
+    ownerName: row.owner_name || "CollabU Student",
+    ownerRole: row.owner_role || "",
+    status: row.status || "open",
     createdAt: row.created_at,
   };
 }

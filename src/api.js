@@ -39,6 +39,7 @@ export const api = {
   getProjects: () => request("/projects"),
   getStudents: () => request("/students"),
   getMe: () => request("/auth/me"),
+  getDashboard: () => request("/dashboard"),
   signup: (payload) =>
     request("/auth/signup", {
       method: "POST",
@@ -54,14 +55,34 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
-  toggleJoin: (projectId) =>
+  createProject: (payload) =>
+    request("/projects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateProject: (projectId, payload) =>
+    request(`/projects/${encodeURIComponent(projectId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  toggleJoin: (projectId, note = "") =>
     request("/requests/join", {
       method: "POST",
-      body: JSON.stringify({ projectId }),
+      body: JSON.stringify({ projectId, note }),
     }),
-  toggleInvite: (studentId) =>
-    request("/requests/invite", {
+  respondJoinRequest: (projectId, userId, action) =>
+    request(`/requests/join/${encodeURIComponent(projectId)}/respond`, {
       method: "POST",
-      body: JSON.stringify({ studentId }),
+      body: JSON.stringify({ userId, action }),
+    }),
+  toggleInvite: (projectId, studentId) =>
+    request("/invites", {
+      method: "POST",
+      body: JSON.stringify({ projectId, studentId }),
+    }),
+  respondInvite: (projectId, action) =>
+    request(`/invites/${encodeURIComponent(projectId)}/respond`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
     }),
 };

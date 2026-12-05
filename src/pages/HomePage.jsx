@@ -11,10 +11,12 @@ export function HomePage({
   user,
   projects,
   students,
-  requestedIds,
-  invitedIds,
+  requestStatusByProject,
+  invitedStudentIds,
+  neededSkills,
+  onToggleNeededSkill,
   onToggleJoin,
-  onToggleInvite,
+  onOpenInvite,
 }) {
   const location = useLocation();
 
@@ -32,14 +34,18 @@ export function HomePage({
       <Hero />
       <ProjectsSection
         projects={projects}
-        requestedIds={requestedIds}
+        currentUserId={user?.id}
+        requestStatusByProject={requestStatusByProject}
         onToggleJoin={onToggleJoin}
       />
       <TeammatesSection
         students={students}
+        projects={projects}
         currentUserId={user?.id}
-        invitedIds={invitedIds}
-        onToggleInvite={onToggleInvite}
+        neededSkills={neededSkills}
+        onToggleNeededSkill={onToggleNeededSkill}
+        invitedStudentIds={invitedStudentIds}
+        onOpenInvite={onOpenInvite}
       />
       <HowItWorks steps={HOW_IT_WORKS_STEPS} />
       <CtaSection user={user} />

@@ -38,7 +38,7 @@ export function LoginPage({ onLogin }) {
             </div>
             <h2>Welcome back</h2>
             <p className="auth-sub">
-              New to TeamUp? <Link to="/signup">Create an account</Link>
+              New to CollabU? <Link to="/signup">Create an account</Link>
             </p>
 
             {error && (

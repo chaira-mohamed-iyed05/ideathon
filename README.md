@@ -1,4 +1,4 @@
-# TeamUp — React + Local SQLite App
+# CollabU — React + Local SQLite App
 
 Turn Ideas Into Teams — built with React, React Router, Vite, and a local Node + SQLite database.
 

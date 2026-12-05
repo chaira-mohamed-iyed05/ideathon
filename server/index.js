@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import http from "node:http";
 import { createToken, hashPassword, verifyPassword, verifyToken } from "./auth.js";
 import { db, formatAuthUser, formatProject, formatPublicUser } from "./db.js";
@@ -50,23 +51,123 @@ function getAuthenticatedUser(req) {
   return db.prepare("SELECT * FROM users WHERE id = ?").get(payload.sub) || null;
 }
 
-function getUserInteractions(userId) {
-  const requestedProjectIds = db
-    .prepare("SELECT project_id FROM project_requests WHERE user_id = ?")
-    .all(userId)
-    .map((row) => row.project_id);
-
-  const invitedStudentIds = db
-    .prepare("SELECT to_user_id FROM student_invites WHERE from_user_id = ?")
-    .all(userId)
-    .map((row) => row.to_user_id);
-
-  return { requestedProjectIds, invitedStudentIds };
-}
-
 function normalizeList(input) {
   if (!Array.isArray(input)) return [];
   return [...new Set(input.map((item) => String(item).trim()).filter(Boolean))].slice(0, 15);
+}
+
+function slugifyTitle(title) {
+  const base = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+  return `${base || "project"}-${crypto.randomBytes(3).toString("hex")}`;
+}
+
+function listAllProjects() {
+  const rows = db
+    .prepare(`
+      SELECT p.*, u.name AS owner_name, u.role AS owner_role
+      FROM projects p
+      LEFT JOIN users u ON u.id = p.owner_id
+      ORDER BY p.created_at DESC
+    `)
+    .all();
+  return rows.map(formatProject);
+}
+
+function getDashboardForUser(userId) {
+  const ownedRows = db
+    .prepare(`
+      SELECT p.*, u.name AS owner_name, u.role AS owner_role
+      FROM projects p
+      LEFT JOIN users u ON u.id = p.owner_id
+      WHERE p.owner_id = ?
+      ORDER BY p.created_at DESC
+    `)
+    .all(userId);
+
+  const requestsForProjectStmt = db.prepare(`
+    SELECT pr.status, pr.note, pr.created_at, u.*
+    FROM project_requests pr
+    JOIN users u ON u.id = pr.user_id
+    WHERE pr.project_id = ?
+    ORDER BY pr.created_at DESC
+  `);
+
+  const invitesForProjectStmt = db.prepare(`
+    SELECT pi.status, pi.created_at, u.*
+    FROM project_invites pi
+    JOIN users u ON u.id = pi.to_user_id
+    WHERE pi.project_id = ?
+    ORDER BY pi.created_at DESC
+  `);
+
+  const ownedProjects = ownedRows.map((row) => {
+    const project = formatProject(row);
+    const requests = requestsForProjectStmt.all(project.id).map((r) => ({
+      status: r.status,
+      note: r.note,
+      createdAt: r.created_at,
+      student: formatPublicUser(r),
+    }));
+    const invites = invitesForProjectStmt.all(project.id).map((r) => ({
+      status: r.status,
+      createdAt: r.created_at,
+      student: formatPublicUser(r),
+    }));
+    return { ...project, requests, invites };
+  });
+
+  const myJoinRequests = db
+    .prepare(`
+      SELECT pr.project_id, pr.status, pr.note, pr.created_at,
+             p.title, p.field, p.status AS project_status, u.name AS owner_name
+      FROM project_requests pr
+      JOIN projects p ON p.id = pr.project_id
+      LEFT JOIN users u ON u.id = p.owner_id
+      WHERE pr.user_id = ?
+      ORDER BY pr.created_at DESC
+    `)
+    .all(userId)
+    .map((r) => ({
+      projectId: r.project_id,
+      title: r.title,
+      field: r.field,
+      projectStatus: r.project_status,
+      ownerName: r.owner_name || "CollabU Student",
+      status: r.status,
+      note: r.note,
+      createdAt: r.created_at,
+    }));
+
+  const myInvitations = db
+    .prepare(`
+      SELECT pi.project_id, pi.status, pi.created_at,
+             p.title, p.field, p.description, p.need, p.status AS project_status,
+             u.name AS owner_name, u.role AS owner_role
+      FROM project_invites pi
+      JOIN projects p ON p.id = pi.project_id
+      LEFT JOIN users u ON u.id = pi.from_user_id
+      WHERE pi.to_user_id = ?
+      ORDER BY pi.created_at DESC
+    `)
+    .all(userId)
+    .map((r) => ({
+      projectId: r.project_id,
+      title: r.title,
+      field: r.field,
+      description: r.description,
+      need: JSON.parse(r.need || "[]"),
+      projectStatus: r.project_status,
+      ownerName: r.owner_name || "CollabU Student",
+      ownerRole: r.owner_role || "",
+      status: r.status,
+      createdAt: r.created_at,
+    }));
+
+  return { ownedProjects, myJoinRequests, myInvitations };
 }
 
 async function handleSignup(req, res) {
@@ -129,8 +230,7 @@ async function handleSignup(req, res) {
   return sendJson(res, 201, {
     token,
     user,
-    requestedProjectIds: [],
-    invitedStudentIds: [],
+    ...getDashboardForUser(user.id),
   });
 }
 
@@ -150,12 +250,11 @@ async function handleLogin(req, res) {
 
   const user = formatAuthUser(row);
   const token = createToken(user);
-  const interactions = getUserInteractions(row.id);
 
   return sendJson(res, 200, {
     token,
     user,
-    ...interactions,
+    ...getDashboardForUser(row.id),
   });
 }
 
@@ -200,53 +299,232 @@ async function handleUpdateProfile(req, res) {
   return sendJson(res, 200, { user: formatAuthUser(updated) });
 }
 
+async function handleCreateProject(req, res) {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return sendJson(res, 401, { error: "Please log in or sign up to start a project." });
+  }
+
+  const body = await readJsonBody(req);
+  const title = String(body.title || "").trim();
+  const field = String(body.field || "").trim();
+  const description = String(body.description || "").trim();
+  const need = normalizeList(body.need);
+  const maxMembers = Math.min(12, Math.max(2, Number(body.maxMembers) || 4));
+
+  if (title.length < 3) {
+    return sendJson(res, 400, { error: "Project title must be at least 3 characters." });
+  }
+  if (!field) {
+    return sendJson(res, 400, { error: "Please choose a project field." });
+  }
+  if (description.length < 10) {
+    return sendJson(res, 400, { error: "Write a short description (at least 10 characters)." });
+  }
+  if (need.length === 0) {
+    return sendJson(res, 400, { error: "Select at least one skill your team needs." });
+  }
+
+  const id = slugifyTitle(title);
+  const openSpots = maxMembers - 1; // Owner takes the first spot
+  const now = new Date().toISOString();
+
+  db.prepare(`
+    INSERT INTO projects (id, title, field, description, need, open_spots, max_members, owner_id, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)
+  `).run(
+    id,
+    title,
+    field,
+    description,
+    JSON.stringify(need),
+    openSpots,
+    maxMembers,
+    user.id,
+    now
+  );
+
+  const createdRow = db
+    .prepare(`
+      SELECT p.*, u.name AS owner_name, u.role AS owner_role
+      FROM projects p
+      LEFT JOIN users u ON u.id = p.owner_id
+      WHERE p.id = ?
+    `)
+    .get(id);
+
+  return sendJson(res, 201, {
+    project: formatProject(createdRow),
+    ...getDashboardForUser(user.id),
+  });
+}
+
+async function handleUpdateProject(req, res, projectId) {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return sendJson(res, 401, { error: "Authentication required." });
+  }
+
+  const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
+  if (!project) {
+    return sendJson(res, 404, { error: "Project not found." });
+  }
+  if (project.owner_id !== user.id) {
+    return sendJson(res, 403, { error: "Only the project owner can manage this project." });
+  }
+
+  const body = await readJsonBody(req);
+  const nextStatus =
+    body.status === "open" || body.status === "closed" ? body.status : project.status;
+  const nextTitle = body.title ? String(body.title).trim() : project.title;
+  const nextField = body.field ? String(body.field).trim() : project.field;
+  const nextDesc = body.description ? String(body.description).trim() : project.description;
+  const nextNeed = body.need ? normalizeList(body.need) : JSON.parse(project.need);
+
+  if (nextStatus === "open" && project.open_spots <= 0) {
+    return sendJson(res, 400, {
+      error: "This project is already full. Increase team size or keep it closed.",
+    });
+  }
+
+  db.prepare(`
+    UPDATE projects
+    SET status = ?, title = ?, field = ?, description = ?, need = ?
+    WHERE id = ?
+  `).run(nextStatus, nextTitle, nextField, nextDesc, JSON.stringify(nextNeed), projectId);
+
+  return sendJson(res, 200, {
+    projects: listAllProjects(),
+    ...getDashboardForUser(user.id),
+  });
+}
+
 async function handleToggleJoin(req, res) {
   const user = getAuthenticatedUser(req);
   if (!user) {
     return sendJson(res, 401, { error: "Please log in or sign up to join projects." });
   }
 
-  const { projectId } = await readJsonBody(req);
-  const project = db.prepare("SELECT id FROM projects WHERE id = ?").get(String(projectId || ""));
+  const body = await readJsonBody(req);
+  const projectId = String(body.projectId || "");
+  const note = String(body.note || "").trim().slice(0, 200);
+
+  const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
   if (!project) {
     return sendJson(res, 404, { error: "Project not found." });
   }
+  if (project.owner_id === user.id) {
+    return sendJson(res, 400, { error: "You own this project." });
+  }
 
   const existing = db
-    .prepare("SELECT 1 FROM project_requests WHERE user_id = ? AND project_id = ?")
-    .get(user.id, project.id);
+    .prepare("SELECT * FROM project_requests WHERE user_id = ? AND project_id = ?")
+    .get(user.id, projectId);
 
   let joined = false;
   if (existing) {
+    if (existing.status === "accepted") {
+      return sendJson(res, 400, { error: "You are already a member of this project." });
+    }
     db.prepare("DELETE FROM project_requests WHERE user_id = ? AND project_id = ?").run(
       user.id,
-      project.id
+      projectId
     );
   } else {
+    if (project.status !== "open" || project.open_spots <= 0) {
+      return sendJson(res, 400, { error: "This project is currently closed." });
+    }
     db.prepare(
-      "INSERT INTO project_requests (user_id, project_id, created_at) VALUES (?, ?, ?)"
-    ).run(user.id, project.id, new Date().toISOString());
+      "INSERT INTO project_requests (user_id, project_id, status, note, created_at) VALUES (?, ?, 'pending', ?, ?)"
+    ).run(user.id, projectId, note, new Date().toISOString());
     joined = true;
   }
 
   return sendJson(res, 200, {
     joined,
-    ...getUserInteractions(user.id),
+    ...getDashboardForUser(user.id),
   });
 }
 
-async function handleToggleInvite(req, res) {
-  const user = getAuthenticatedUser(req);
-  if (!user) {
+async function handleRespondJoinRequest(req, res, projectId) {
+  const owner = getAuthenticatedUser(req);
+  if (!owner) {
+    return sendJson(res, 401, { error: "Authentication required." });
+  }
+
+  const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
+  if (!project) {
+    return sendJson(res, 404, { error: "Project not found." });
+  }
+  if (project.owner_id !== owner.id) {
+    return sendJson(res, 403, { error: "Only the project owner can respond to requests." });
+  }
+
+  const body = await readJsonBody(req);
+  const applicantId = Number(body.userId);
+  const action = body.action === "accept" ? "accepted" : body.action === "decline" ? "declined" : null;
+  if (!Number.isInteger(applicantId) || !action) {
+    return sendJson(res, 400, { error: "Valid userId and action (accept/decline) required." });
+  }
+
+  const existing = db
+    .prepare("SELECT * FROM project_requests WHERE user_id = ? AND project_id = ?")
+    .get(applicantId, projectId);
+  if (!existing) {
+    return sendJson(res, 404, { error: "Join request not found." });
+  }
+  if (existing.status !== "pending") {
+    return sendJson(res, 400, { error: "This request has already been handled." });
+  }
+
+  if (action === "accepted") {
+    if (project.open_spots <= 0) {
+      return sendJson(res, 400, { error: "No open spots left in this project." });
+    }
+    const nextOpen = Math.max(0, project.open_spots - 1);
+    const nextStatus = nextOpen === 0 ? "closed" : project.status;
+    db.prepare("UPDATE projects SET open_spots = ?, status = ? WHERE id = ?").run(
+      nextOpen,
+      nextStatus,
+      projectId
+    );
+  }
+
+  db.prepare("UPDATE project_requests SET status = ? WHERE user_id = ? AND project_id = ?").run(
+    action,
+    applicantId,
+    projectId
+  );
+
+  return sendJson(res, 200, {
+    projects: listAllProjects(),
+    ...getDashboardForUser(owner.id),
+  });
+}
+
+async function handleSendProjectInvite(req, res) {
+  const owner = getAuthenticatedUser(req);
+  if (!owner) {
     return sendJson(res, 401, { error: "Please log in or sign up to invite teammates." });
   }
 
-  const studentId = Number((await readJsonBody(req)).studentId);
-  if (!Number.isInteger(studentId)) {
-    return sendJson(res, 400, { error: "Invalid student ID." });
+  const body = await readJsonBody(req);
+  const projectId = String(body.projectId || "");
+  const studentId = Number(body.studentId);
+
+  if (!projectId || !Number.isInteger(studentId)) {
+    return sendJson(res, 400, { error: "Please select one of your projects and a student." });
   }
-  if (studentId === user.id) {
+  if (studentId === owner.id) {
     return sendJson(res, 400, { error: "You cannot invite yourself." });
+  }
+
+  const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
+  if (!project) {
+    return sendJson(res, 404, { error: "Project not found." });
+  }
+  if (project.owner_id !== owner.id) {
+    return sendJson(res, 403, { error: "You can only invite teammates to a project you own." });
   }
 
   const target = db.prepare("SELECT id FROM users WHERE id = ?").get(studentId);
@@ -255,25 +533,84 @@ async function handleToggleInvite(req, res) {
   }
 
   const existing = db
-    .prepare("SELECT 1 FROM student_invites WHERE from_user_id = ? AND to_user_id = ?")
-    .get(user.id, studentId);
+    .prepare("SELECT * FROM project_invites WHERE project_id = ? AND to_user_id = ?")
+    .get(projectId, studentId);
 
   let invited = false;
   if (existing) {
-    db.prepare("DELETE FROM student_invites WHERE from_user_id = ? AND to_user_id = ?").run(
-      user.id,
+    if (existing.status === "accepted") {
+      return sendJson(res, 400, { error: "This student is already on your team." });
+    }
+    db.prepare("DELETE FROM project_invites WHERE project_id = ? AND to_user_id = ?").run(
+      projectId,
       studentId
     );
   } else {
-    db.prepare(
-      "INSERT INTO student_invites (from_user_id, to_user_id, created_at) VALUES (?, ?, ?)"
-    ).run(user.id, studentId, new Date().toISOString());
+    if (project.status !== "open" || project.open_spots <= 0) {
+      return sendJson(res, 400, { error: "Reopen this project before inviting new teammates." });
+    }
+    db.prepare(`
+      INSERT INTO project_invites (project_id, from_user_id, to_user_id, status, created_at)
+      VALUES (?, ?, ?, 'pending', ?)
+    `).run(projectId, owner.id, studentId, new Date().toISOString());
     invited = true;
   }
 
   return sendJson(res, 200, {
     invited,
-    ...getUserInteractions(user.id),
+    ...getDashboardForUser(owner.id),
+  });
+}
+
+async function handleRespondInvite(req, res, projectId) {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return sendJson(res, 401, { error: "Authentication required." });
+  }
+
+  const body = await readJsonBody(req);
+  const action = body.action === "accept" ? "accepted" : body.action === "decline" ? "declined" : null;
+  if (!action) {
+    return sendJson(res, 400, { error: "Action (accept/decline) required." });
+  }
+
+  const invite = db
+    .prepare("SELECT * FROM project_invites WHERE project_id = ? AND to_user_id = ?")
+    .get(projectId, user.id);
+  if (!invite) {
+    return sendJson(res, 404, { error: "Invitation not found." });
+  }
+  if (invite.status !== "pending") {
+    return sendJson(res, 400, { error: "This invitation was already handled." });
+  }
+
+  const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
+  if (!project) {
+    return sendJson(res, 404, { error: "Project not found." });
+  }
+
+  if (action === "accepted") {
+    if (project.status !== "open" || project.open_spots <= 0) {
+      return sendJson(res, 400, { error: "This project no longer has open spots." });
+    }
+    const nextOpen = Math.max(0, project.open_spots - 1);
+    const nextStatus = nextOpen === 0 ? "closed" : project.status;
+    db.prepare("UPDATE projects SET open_spots = ?, status = ? WHERE id = ?").run(
+      nextOpen,
+      nextStatus,
+      projectId
+    );
+  }
+
+  db.prepare("UPDATE project_invites SET status = ? WHERE project_id = ? AND to_user_id = ?").run(
+    action,
+    projectId,
+    user.id
+  );
+
+  return sendJson(res, 200, {
+    projects: listAllProjects(),
+    ...getDashboardForUser(user.id),
   });
 }
 
@@ -301,7 +638,7 @@ const server = http.createServer(async (req, res) => {
       }
       return sendJson(res, 200, {
         user: formatAuthUser(row),
-        ...getUserInteractions(row.id),
+        ...getDashboardForUser(row.id),
       });
     }
 
@@ -310,8 +647,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && pathname === "/api/projects") {
-      const rows = db.prepare("SELECT * FROM projects ORDER BY created_at DESC").all();
-      return sendJson(res, 200, { projects: rows.map(formatProject) });
+      return sendJson(res, 200, { projects: listAllProjects() });
+    }
+
+    if (req.method === "POST" && pathname === "/api/projects") {
+      return await handleCreateProject(req, res);
+    }
+
+    const projectPatchMatch = pathname.match(/^\/api\/projects\/([^/]+)$/);
+    if (req.method === "PATCH" && projectPatchMatch) {
+      return await handleUpdateProject(req, res, decodeURIComponent(projectPatchMatch[1]));
     }
 
     if (req.method === "GET" && pathname === "/api/students") {
@@ -319,12 +664,30 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { students: rows.map(formatPublicUser) });
     }
 
+    if (req.method === "GET" && pathname === "/api/dashboard") {
+      const user = getAuthenticatedUser(req);
+      if (!user) {
+        return sendJson(res, 401, { error: "Authentication required." });
+      }
+      return sendJson(res, 200, getDashboardForUser(user.id));
+    }
+
     if (req.method === "POST" && pathname === "/api/requests/join") {
       return await handleToggleJoin(req, res);
     }
 
-    if (req.method === "POST" && pathname === "/api/requests/invite") {
-      return await handleToggleInvite(req, res);
+    const joinRespondMatch = pathname.match(/^\/api\/requests\/join\/([^/]+)\/respond$/);
+    if (req.method === "POST" && joinRespondMatch) {
+      return await handleRespondJoinRequest(req, res, decodeURIComponent(joinRespondMatch[1]));
+    }
+
+    if (req.method === "POST" && pathname === "/api/invites") {
+      return await handleSendProjectInvite(req, res);
+    }
+
+    const inviteRespondMatch = pathname.match(/^\/api\/invites\/([^/]+)\/respond$/);
+    if (req.method === "POST" && inviteRespondMatch) {
+      return await handleRespondInvite(req, res, decodeURIComponent(inviteRespondMatch[1]));
     }
 
     return sendJson(res, 404, { error: "Not found" });
@@ -335,5 +698,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`TeamUp local SQLite server running on http://localhost:${PORT}`);
+  console.log(`CollabU local SQLite server running on http://localhost:${PORT}`);
 });

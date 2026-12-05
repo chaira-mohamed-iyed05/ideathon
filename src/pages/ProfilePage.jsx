@@ -65,7 +65,7 @@ export function ProfilePage({
     <section className="auth-page">
       <div className="wrap">
         <div className="sh">
-          <h2>Your TeamUp Profile</h2>
+          <h2>Your CollabU Profile</h2>
           <p>Signed in as {user.email}. Changes are saved to your local SQLite database.</p>
         </div>
 
