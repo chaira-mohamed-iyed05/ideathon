@@ -1,5 +1,172 @@
+import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
+import { api } from "../api";
 import { Icon } from "../components/Icon";
+
+function ProjectAiMatcher({ project, onToggleInvite }) {
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const isClosed = project.status !== "open" || project.openSpots <= 0;
+
+  const handleFindMatches = async (event) => {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const res = await api.aiMatchForProject(project.id, query.trim());
+      setResult(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="subpanel">
+      <h4>AI Teammate Match for This Project</h4>
+
+      {isClosed ? (
+        <p className="subpanel-empty">
+          Reopen this project to run AI teammate matching and send invites.
+        </p>
+      ) : (
+        <>
+          <form className="ai-project-form" onSubmit={handleFindMatches}>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Optional note (e.g. free 10+ h/week, good at pitching)..."
+              aria-label={`AI match note for ${project.title}`}
+            />
+            <button type="submit" className="btn btn-p btn-sm" disabled={loading}>
+              {loading ? "Matching..." : "Find AI Matches"}
+            </button>
+          </form>
+
+          {error && (
+            <div className="form-error" role="alert" style={{ marginTop: 10, marginBottom: 0 }}>
+              {error}
+            </div>
+          )}
+
+          {result && (
+            <div style={{ marginTop: 12 }}>
+              <div className="ai-banner">
+                <span className="ai-summary">{result.summary}</span>
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={() => setResult(null)}
+                >
+                  Clear
+                </button>
+              </div>
+
+              {(result.coveredSkills?.length > 0 || result.missingSkills?.length > 0) && (
+                <div className="gap-box">
+                  {result.coveredSkills?.length > 0 && (
+                    <div className="gap-row">
+                      <span className="gap-label">Team covers:</span>
+                      <div className="chips">
+                        {result.coveredSkills.map((sk) => (
+                          <span className="chip mini-chip" key={sk}>
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {result.missingSkills?.length > 0 && (
+                    <div className="gap-row">
+                      <span className="gap-label">Missing to finish:</span>
+                      <div className="chips">
+                        {result.missingSkills.map((sk) => (
+                          <span className="chip mini-chip on" key={sk}>
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {result.matches.length === 0 ? (
+                <p className="subpanel-empty" style={{ marginTop: 10 }}>
+                  No strong candidate matches found right now.
+                </p>
+              ) : (
+                <ul className="request-list" style={{ marginTop: 10 }}>
+                  {result.matches.map((match) => {
+                    const existingInvite = project.invites.find(
+                      (inv) => inv.student.id === match.student.id
+                    );
+                    const isPending = existingInvite?.status === "pending";
+                    const missingLower = new Set(
+                      [
+                        ...(result.missingSkills || []),
+                        ...(match.fillsGaps || []),
+                        ...project.need,
+                      ].map((s) => s.toLowerCase())
+                    );
+
+                    return (
+                      <li key={match.student.id} className="request-item ai-match-item">
+                        <div className="request-info" style={{ flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <strong>{match.student.name}</strong>
+                            <span>
+                              {match.student.role} · {match.student.hoursPerWeek} h/week
+                            </span>
+                          </div>
+                          <div className="chips" style={{ marginTop: 6 }}>
+                            {match.student.skills.map((sk) => (
+                              <span
+                                className={`chip mini-chip ${
+                                  missingLower.has(sk.toLowerCase()) ? "on" : ""
+                                }`}
+                                key={sk}
+                              >
+                                {sk}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="match-reason" style={{ marginTop: 8 }}>
+                            {match.reason}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isPending ? "btn-done" : "btn-p"}`}
+                          onClick={() => onToggleInvite(project.id, match.student)}
+                        >
+                          {isPending ? (
+                            <>
+                              <Icon name="check" />
+                              Invited
+                            </>
+                          ) : (
+                            "Invite"
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 export function MyProjectsPage({
   user,
@@ -7,6 +174,7 @@ export function MyProjectsPage({
   onToggleProjectStatus,
   onRespondJoinRequest,
   onRespondInvite,
+  onToggleInvite,
   onFindTeammatesForProject,
 }) {
   if (!user) {
@@ -22,7 +190,8 @@ export function MyProjectsPage({
           <div className="sh" style={{ marginBottom: 0 }}>
             <h2>My Projects &amp; Team Building</h2>
             <p>
-              Manage projects you own, review incoming join requests, or accept invitations.
+              Manage projects you own, find AI-matched teammates per project, and
+              review join requests or invitations.
             </p>
           </div>
           <Link to="/start-project" className="btn btn-p">
@@ -38,8 +207,8 @@ export function MyProjectsPage({
           {ownedProjects.length === 0 ? (
             <div className="card empty-card">
               <p>
-                You haven&apos;t proposed a project yet. Start a project to unlock team
-                invites and receive join requests from students.
+                You haven&apos;t proposed a project yet. Start a project to unlock AI
+                team matching, send invites, and receive join requests from students.
               </p>
               <div>
                 <Link to="/start-project" className="btn btn-p">
@@ -95,11 +264,11 @@ export function MyProjectsPage({
                     <div className="manage-actions">
                       <button
                         type="button"
-                        className="btn btn-p"
+                        className="btn btn-o"
                         onClick={() => onFindTeammatesForProject(project)}
                       >
                         <Icon name="search" />
-                        Find Matching Teammates
+                        Browse Directory
                       </button>
                       <button
                         type="button"
@@ -111,6 +280,12 @@ export function MyProjectsPage({
                         {isOpen ? "Close Project" : "Reopen Project"}
                       </button>
                     </div>
+
+                    {/* Project-Specific AI Matching */}
+                    <ProjectAiMatcher
+                      project={project}
+                      onToggleInvite={onToggleInvite}
+                    />
 
                     {/* Incoming Join Requests */}
                     <div className="subpanel">
@@ -184,7 +359,7 @@ export function MyProjectsPage({
                       <h4>Sent Invitations ({project.invites.length})</h4>
                       {project.invites.length === 0 ? (
                         <p className="subpanel-empty">
-                          Click &ldquo;Find Matching Teammates&rdquo; above to invite students to this project.
+                          Use AI Teammate Match above or browse the directory to invite students.
                         </p>
                       ) : (
                         <ul className="mini-list">

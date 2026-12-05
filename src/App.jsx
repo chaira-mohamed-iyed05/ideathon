@@ -297,6 +297,7 @@ export default function App() {
                 onToggleProjectStatus={handleToggleProjectStatus}
                 onRespondJoinRequest={handleRespondJoinRequest}
                 onRespondInvite={handleRespondInvite}
+                onToggleInvite={handleToggleInvite}
                 onFindTeammatesForProject={handleFindTeammatesForProject}
               />
             }

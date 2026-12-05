@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import http from "node:http";
+import { matchTeammatesForProject } from "./aiSearch.js";
 import { createToken, hashPassword, verifyPassword, verifyToken } from "./auth.js";
 import { db, formatAuthUser, formatProject, formatPublicUser } from "./db.js";
 
@@ -614,6 +615,81 @@ async function handleRespondInvite(req, res, projectId) {
   });
 }
 
+async function handleProjectAiMatches(req, res, projectId) {
+  const owner = getAuthenticatedUser(req);
+  if (!owner) {
+    return sendJson(res, 401, { error: "Authentication required." });
+  }
+
+  const projectRow = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
+  if (!projectRow) {
+    return sendJson(res, 404, { error: "Project not found." });
+  }
+  if (projectRow.owner_id !== owner.id) {
+    return sendJson(res, 403, { error: "Only the project owner can run AI matching for this project." });
+  }
+
+  const body = await readJsonBody(req);
+  const query = String(body.query || "").trim();
+
+  const allUsers = db.prepare("SELECT * FROM users ORDER BY id DESC").all();
+
+  const acceptedMemberIds = new Set([
+    owner.id,
+    ...db
+      .prepare("SELECT user_id FROM project_requests WHERE project_id = ? AND status = 'accepted'")
+      .all(projectId)
+      .map((r) => r.user_id),
+    ...db
+      .prepare("SELECT to_user_id FROM project_invites WHERE project_id = ? AND status = 'accepted'")
+      .all(projectId)
+      .map((r) => r.to_user_id),
+  ]);
+
+  const currentTeam = allUsers
+    .filter((u) => acceptedMemberIds.has(u.id))
+    .map((u) => {
+      const formatted = formatPublicUser(u);
+      return {
+        name: formatted.name,
+        role: formatted.role,
+        skills: formatted.skills,
+        isOwner: u.id === owner.id,
+      };
+    });
+
+  const coveredSkills = [...new Set(currentTeam.flatMap((member) => member.skills))];
+
+  const candidates = allUsers
+    .filter((u) => !acceptedMemberIds.has(u.id))
+    .map(formatPublicUser);
+
+  const project = formatProject(projectRow);
+  const result = await matchTeammatesForProject({
+    project,
+    query,
+    currentTeam,
+    coveredSkills,
+    candidates,
+  });
+
+  const candidateById = new Map(candidates.map((c) => [c.id, c]));
+  const enrichedMatches = result.matches
+    .filter((m) => candidateById.has(m.studentId))
+    .map((m) => ({
+      ...m,
+      student: candidateById.get(m.studentId),
+    }));
+
+  return sendJson(res, 200, {
+    mode: result.mode,
+    summary: result.summary,
+    coveredSkills: result.coveredSkills,
+    missingSkills: result.missingSkills,
+    matches: enrichedMatches,
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const { pathname } = url;
@@ -662,6 +738,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/api/students") {
       const rows = db.prepare("SELECT * FROM users ORDER BY id DESC").all();
       return sendJson(res, 200, { students: rows.map(formatPublicUser) });
+    }
+
+    const projectAiMatch = pathname.match(/^\/api\/projects\/([^/]+)\/ai-matches$/);
+    if (req.method === "POST" && projectAiMatch) {
+      return await handleProjectAiMatches(req, res, decodeURIComponent(projectAiMatch[1]));
     }
 
     if (req.method === "GET" && pathname === "/api/dashboard") {

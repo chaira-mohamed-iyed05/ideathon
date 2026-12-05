@@ -38,6 +38,11 @@ async function request(path, options = {}) {
 export const api = {
   getProjects: () => request("/projects"),
   getStudents: () => request("/students"),
+  aiMatchForProject: (projectId, query = "") =>
+    request(`/projects/${encodeURIComponent(projectId)}/ai-matches`, {
+      method: "POST",
+      body: JSON.stringify({ query }),
+    }),
   getMe: () => request("/auth/me"),
   getDashboard: () => request("/dashboard"),
   signup: (payload) =>
