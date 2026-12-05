@@ -2,10 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { INTEREST_OPTIONS, ROLE_OPTIONS, SKILL_OPTIONS } from "../data/mockData";
 import { Icon } from "../components/Icon";
-
-function toggleListItem(list, value) {
-  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
-}
+import { SelectWithOther } from "../components/SelectWithOther";
+import { TagPicker } from "../components/TagPicker";
 
 export function SignUpPage({ onSignup }) {
   const navigate = useNavigate();
@@ -15,23 +13,11 @@ export function SignUpPage({ onSignup }) {
   const [university, setUniversity] = useState("");
   const [role, setRole] = useState(ROLE_OPTIONS[0]);
   const [skills, setSkills] = useState(["Python"]);
-  const [customSkill, setCustomSkill] = useState("");
   const [hoursPerWeek, setHoursPerWeek] = useState(10);
   const [interests, setInterests] = useState(["Hackathons"]);
   const [bio, setBio] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  const availableSkills = Array.from(new Set([...SKILL_OPTIONS, ...skills]));
-
-  const addCustomSkill = () => {
-    const trimmed = customSkill.trim();
-    if (!trimmed) return;
-    if (!skills.includes(trimmed)) {
-      setSkills((prev) => [...prev, trimmed]);
-    }
-    setCustomSkill("");
-  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -49,8 +35,12 @@ export function SignUpPage({ onSignup }) {
       setError("Password must be at least 8 characters.");
       return;
     }
+    if (!role.trim()) {
+      setError("Please enter your primary role.");
+      return;
+    }
     if (skills.length === 0) {
-      setError("Pick at least one skill so teams can match with you.");
+      setError("Pick or add at least one skill so teams can match with you.");
       return;
     }
 
@@ -61,7 +51,7 @@ export function SignUpPage({ onSignup }) {
         email: email.trim(),
         password,
         university: university.trim(),
-        role,
+        role: role.trim(),
         skills,
         hoursPerWeek,
         interests,
@@ -163,58 +153,22 @@ export function SignUpPage({ onSignup }) {
               </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="su-role">Primary role</label>
-              <select
-                id="su-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              >
-                {ROLE_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectWithOther
+              id="su-role"
+              label="Primary role"
+              value={role}
+              options={ROLE_OPTIONS}
+              onChange={setRole}
+              otherPlaceholder="Write your role (e.g. Cybersecurity, 3D Artist)"
+            />
 
-            <div className="field">
-              <label>Your skills ({skills.length} selected)</label>
-              <div className="chips">
-                {availableSkills.map((skill) => {
-                  const selected = skills.includes(skill);
-                  return (
-                    <button
-                      key={skill}
-                      type="button"
-                      className={`chip ${selected ? "on" : ""}`}
-                      aria-pressed={selected}
-                      onClick={() => setSkills((prev) => toggleListItem(prev, skill))}
-                    >
-                      {skill}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="inline-add">
-                <input
-                  type="text"
-                  value={customSkill}
-                  onChange={(e) => setCustomSkill(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addCustomSkill();
-                    }
-                  }}
-                  placeholder="Add another skill (e.g. Figma, Rust)"
-                />
-                <button type="button" className="btn btn-o" onClick={addCustomSkill}>
-                  Add
-                </button>
-              </div>
-            </div>
+            <TagPicker
+              label={`Your skills (${skills.length} selected)`}
+              selected={skills}
+              options={SKILL_OPTIONS}
+              onChange={setSkills}
+              placeholder="Add another skill (e.g. Figma, Rust)"
+            />
 
             <div className="field">
               <label htmlFor="su-hours">
@@ -231,27 +185,13 @@ export function SignUpPage({ onSignup }) {
               />
             </div>
 
-            <div className="field">
-              <label>Interests &amp; goals</label>
-              <div className="chips">
-                {INTEREST_OPTIONS.map((interest) => {
-                  const selected = interests.includes(interest);
-                  return (
-                    <button
-                      key={interest}
-                      type="button"
-                      className={`chip ${selected ? "on" : ""}`}
-                      aria-pressed={selected}
-                      onClick={() =>
-                        setInterests((prev) => toggleListItem(prev, interest))
-                      }
-                    >
-                      {interest}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <TagPicker
+              label="Interests & goals"
+              selected={interests}
+              options={INTEREST_OPTIONS}
+              onChange={setInterests}
+              placeholder="Add another interest (e.g. HealthTech, Web3)"
+            />
 
             <div className="field">
               <label htmlFor="su-bio">Short bio (optional)</label>

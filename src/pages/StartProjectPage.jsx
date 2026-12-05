@@ -2,10 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FIELD_OPTIONS, SKILL_OPTIONS } from "../data/mockData";
 import { Icon } from "../components/Icon";
-
-function toggleSkill(list, value) {
-  return list.includes(value) ? list.filter((s) => s !== value) : [...list, value];
-}
+import { SelectWithOther } from "../components/SelectWithOther";
+import { TagPicker } from "../components/TagPicker";
 
 export function StartProjectPage({ user, onCreateProject }) {
   const navigate = useNavigate();
@@ -14,20 +12,8 @@ export function StartProjectPage({ user, onCreateProject }) {
   const [description, setDescription] = useState("");
   const [maxMembers, setMaxMembers] = useState(4);
   const [need, setNeed] = useState(["Python", "UI/UX"]);
-  const [customSkill, setCustomSkill] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  const availableSkills = Array.from(new Set([...SKILL_OPTIONS, ...need]));
-
-  const addCustomSkill = () => {
-    const trimmed = customSkill.trim();
-    if (!trimmed) return;
-    if (!need.includes(trimmed)) {
-      setNeed((prev) => [...prev, trimmed]);
-    }
-    setCustomSkill("");
-  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -37,12 +23,16 @@ export function StartProjectPage({ user, onCreateProject }) {
       setError("Project title must be at least 3 characters.");
       return;
     }
+    if (!field.trim()) {
+      setError("Please choose or write a project field.");
+      return;
+    }
     if (description.trim().length < 10) {
       setError("Please describe your project idea (at least 10 characters).");
       return;
     }
     if (need.length === 0) {
-      setError("Select at least one skill you are looking for.");
+      setError("Select or add at least one skill you are looking for.");
       return;
     }
 
@@ -50,7 +40,7 @@ export function StartProjectPage({ user, onCreateProject }) {
     try {
       await onCreateProject({
         title: title.trim(),
-        field,
+        field: field.trim(),
         description: description.trim(),
         maxMembers,
         need,
@@ -146,20 +136,14 @@ export function StartProjectPage({ user, onCreateProject }) {
                 />
               </div>
 
-              <div className="field">
-                <label htmlFor="sp-field">Field</label>
-                <select
-                  id="sp-field"
-                  value={field}
-                  onChange={(e) => setField(e.target.value)}
-                >
-                  {FIELD_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectWithOther
+                id="sp-field"
+                label="Field"
+                value={field}
+                options={FIELD_OPTIONS}
+                onChange={setField}
+                otherPlaceholder="Write a field (e.g. HealthTech, FinTech)"
+              />
             </div>
 
             <div className="field">
@@ -189,43 +173,13 @@ export function StartProjectPage({ user, onCreateProject }) {
               />
             </div>
 
-            <div className="field">
-              <label>Skills you need ({need.length} selected)</label>
-              <div className="chips">
-                {availableSkills.map((skill) => {
-                  const selected = need.includes(skill);
-                  return (
-                    <button
-                      key={skill}
-                      type="button"
-                      className={`chip ${selected ? "on" : ""}`}
-                      aria-pressed={selected}
-                      onClick={() => setNeed((prev) => toggleSkill(prev, skill))}
-                    >
-                      {skill}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="inline-add">
-                <input
-                  type="text"
-                  value={customSkill}
-                  onChange={(e) => setCustomSkill(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addCustomSkill();
-                    }
-                  }}
-                  placeholder="Add another needed skill (e.g. Figma, Docker)"
-                />
-                <button type="button" className="btn btn-o" onClick={addCustomSkill}>
-                  Add
-                </button>
-              </div>
-            </div>
+            <TagPicker
+              label={`Skills you need (${need.length} selected)`}
+              selected={need}
+              options={SKILL_OPTIONS}
+              onChange={setNeed}
+              placeholder="Add another needed skill (e.g. Figma, Docker)"
+            />
 
             <button
               type="submit"

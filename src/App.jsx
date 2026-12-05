@@ -162,6 +162,28 @@ export default function App() {
     }
   };
 
+  const handleUpdateProjectSize = async (projectId, nextMaxMembers) => {
+    try {
+      const res = await api.updateProject(projectId, { maxMembers: nextMaxMembers });
+      setProjects(res.projects);
+      applyDashboard(res);
+      showToast(`Team size updated to ${nextMaxMembers} members.`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleRemoveMember = async (projectId, member) => {
+    try {
+      const res = await api.removeProjectMember(projectId, member.id);
+      setProjects(res.projects);
+      applyDashboard(res);
+      showToast(`Removed ${member.name} from the team.`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
   const handleToggleJoin = async (project) => {
     if (!user) {
       showToast("Sign up or log in to join projects");
@@ -295,6 +317,8 @@ export default function App() {
                 user={user}
                 dashboard={dashboard}
                 onToggleProjectStatus={handleToggleProjectStatus}
+                onUpdateProjectSize={handleUpdateProjectSize}
+                onRemoveMember={handleRemoveMember}
                 onRespondJoinRequest={handleRespondJoinRequest}
                 onRespondInvite={handleRespondInvite}
                 onToggleInvite={handleToggleInvite}

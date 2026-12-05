@@ -172,6 +172,8 @@ export function MyProjectsPage({
   user,
   dashboard,
   onToggleProjectStatus,
+  onUpdateProjectSize,
+  onRemoveMember,
   onRespondJoinRequest,
   onRespondInvite,
   onToggleInvite,
@@ -261,6 +263,36 @@ export function MyProjectsPage({
                       </span>
                     </div>
 
+                    <div className="size-control">
+                      <span>
+                        Team size: <strong>{project.maxMembers}</strong> members ({project.openSpots} open)
+                      </span>
+                      <div className="size-btns">
+                        <button
+                          type="button"
+                          className="btn btn-o btn-sm"
+                          aria-label={`Decrease team size for ${project.title}`}
+                          disabled={project.maxMembers <= Math.max(2, joined)}
+                          onClick={() =>
+                            onUpdateProjectSize(project.id, project.maxMembers - 1)
+                          }
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-o btn-sm"
+                          aria-label={`Increase team size for ${project.title}`}
+                          disabled={project.maxMembers >= 12}
+                          onClick={() =>
+                            onUpdateProjectSize(project.id, project.maxMembers + 1)
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="manage-actions">
                       <button
                         type="button"
@@ -279,6 +311,47 @@ export function MyProjectsPage({
                       >
                         {isOpen ? "Close Project" : "Reopen Project"}
                       </button>
+                    </div>
+
+                    {/* Current Team Members */}
+                    <div className="subpanel">
+                      <h4>Team Members ({project.members?.length || 1})</h4>
+                      <ul className="request-list">
+                        {(project.members || []).map((member) => (
+                          <li key={member.id} className="request-item">
+                            <div className="request-info">
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <strong>{member.name}</strong>
+                                {member.isOwner && (
+                                  <span className="you-badge" style={{ marginLeft: 0 }}>
+                                    Owner
+                                  </span>
+                                )}
+                              </div>
+                              <span>
+                                {member.role} · {member.hoursPerWeek} h/week
+                              </span>
+                              <div className="chips" style={{ marginTop: 6 }}>
+                                {member.skills.slice(0, 4).map((sk) => (
+                                  <span className="chip mini-chip" key={sk}>
+                                    {sk}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            {!member.isOwner && (
+                              <button
+                                type="button"
+                                className="btn btn-o btn-sm"
+                                onClick={() => onRemoveMember(project.id, member)}
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
 
                     {/* Project-Specific AI Matching */}

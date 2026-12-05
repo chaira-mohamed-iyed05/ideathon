@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { INTEREST_OPTIONS, ROLE_OPTIONS, SKILL_OPTIONS } from "../data/mockData";
 import { Icon } from "../components/Icon";
-
-function toggleItem(list, value) {
-  return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
-}
+import { SelectWithOther } from "../components/SelectWithOther";
+import { TagPicker } from "../components/TagPicker";
 
 export function ProfilePage({
   user,
@@ -39,7 +37,6 @@ export function ProfilePage({
     return <Navigate to="/login" replace />;
   }
 
-  const availableSkills = Array.from(new Set([...SKILL_OPTIONS, ...skills]));
   const joinedProjects = projects.filter((p) => requestedIds.has(p.id));
   const invitedStudents = students.filter((s) => invitedIds.has(s.id));
 
@@ -50,7 +47,7 @@ export function ProfilePage({
       await onSaveProfile({
         name: name.trim(),
         university: university.trim(),
-        role,
+        role: role.trim(),
         skills,
         hoursPerWeek,
         interests,
@@ -94,39 +91,22 @@ export function ProfilePage({
               </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="pf-role">Primary role</label>
-              <select
-                id="pf-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              >
-                {ROLE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectWithOther
+              id="pf-role"
+              label="Primary role"
+              value={role}
+              options={ROLE_OPTIONS}
+              onChange={setRole}
+              otherPlaceholder="Write your role (e.g. Cybersecurity, 3D Artist)"
+            />
 
-            <div className="field">
-              <label>Skills</label>
-              <div className="chips">
-                {availableSkills.map((skill) => {
-                  const active = skills.includes(skill);
-                  return (
-                    <button
-                      key={skill}
-                      type="button"
-                      className={`chip ${active ? "on" : ""}`}
-                      onClick={() => setSkills((prev) => toggleItem(prev, skill))}
-                    >
-                      {skill}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <TagPicker
+              label="Skills"
+              selected={skills}
+              options={SKILL_OPTIONS}
+              onChange={setSkills}
+              placeholder="Add another skill (e.g. Figma, Rust)"
+            />
 
             <div className="field">
               <label htmlFor="pf-hours">
@@ -142,26 +122,13 @@ export function ProfilePage({
               />
             </div>
 
-            <div className="field">
-              <label>Interests</label>
-              <div className="chips">
-                {INTEREST_OPTIONS.map((interest) => {
-                  const active = interests.includes(interest);
-                  return (
-                    <button
-                      key={interest}
-                      type="button"
-                      className={`chip ${active ? "on" : ""}`}
-                      onClick={() =>
-                        setInterests((prev) => toggleItem(prev, interest))
-                      }
-                    >
-                      {interest}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <TagPicker
+              label="Interests"
+              selected={interests}
+              options={INTEREST_OPTIONS}
+              onChange={setInterests}
+              placeholder="Add another interest (e.g. HealthTech, Web3)"
+            />
 
             <div className="field">
               <label htmlFor="pf-bio">Bio</label>

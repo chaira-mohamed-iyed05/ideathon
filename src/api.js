@@ -70,6 +70,10 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+  removeProjectMember: (projectId, userId) =>
+    request(`/projects/${encodeURIComponent(projectId)}/members/${userId}`, {
+      method: "DELETE",
+    }),
   toggleJoin: (projectId, note = "") =>
     request("/requests/join", {
       method: "POST",

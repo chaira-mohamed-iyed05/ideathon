@@ -105,6 +105,9 @@ function getDashboardForUser(userId) {
     ORDER BY pi.created_at DESC
   `);
 
+  const ownerRow = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+  const ownerPublic = formatPublicUser(ownerRow);
+
   const ownedProjects = ownedRows.map((row) => {
     const project = formatProject(row);
     const requests = requestsForProjectStmt.all(project.id).map((r) => ({
@@ -118,7 +121,27 @@ function getDashboardForUser(userId) {
       createdAt: r.created_at,
       student: formatPublicUser(r),
     }));
-    return { ...project, requests, invites };
+
+    const seenMemberIds = new Set();
+    const members = [];
+    if (ownerPublic) {
+      seenMemberIds.add(ownerPublic.id);
+      members.push({ ...ownerPublic, isOwner: true });
+    }
+    for (const req of requests) {
+      if (req.status === "accepted" && !seenMemberIds.has(req.student.id)) {
+        seenMemberIds.add(req.student.id);
+        members.push({ ...req.student, isOwner: false });
+      }
+    }
+    for (const inv of invites) {
+      if (inv.status === "accepted" && !seenMemberIds.has(inv.student.id)) {
+        seenMemberIds.add(inv.student.id);
+        members.push({ ...inv.student, isOwner: false });
+      }
+    }
+
+    return { ...project, members, requests, invites };
   });
 
   const myJoinRequests = db
@@ -375,14 +398,42 @@ async function handleUpdateProject(req, res, projectId) {
   }
 
   const body = await readJsonBody(req);
-  const nextStatus =
+  let nextStatus =
     body.status === "open" || body.status === "closed" ? body.status : project.status;
   const nextTitle = body.title ? String(body.title).trim() : project.title;
   const nextField = body.field ? String(body.field).trim() : project.field;
   const nextDesc = body.description ? String(body.description).trim() : project.description;
   const nextNeed = body.need ? normalizeList(body.need) : JSON.parse(project.need);
 
-  if (nextStatus === "open" && project.open_spots <= 0) {
+  const currentJoined = Math.max(1, project.max_members - project.open_spots);
+  let nextMaxMembers = project.max_members;
+  let nextOpenSpots = project.open_spots;
+
+  if (body.maxMembers !== undefined) {
+    const parsedMax = Number(body.maxMembers);
+    if (!Number.isInteger(parsedMax) || parsedMax < 2 || parsedMax > 12) {
+      return sendJson(res, 400, { error: "Team size must be between 2 and 12 members." });
+    }
+    if (parsedMax < currentJoined) {
+      return sendJson(res, 400, {
+        error: `Remove a member before reducing team size below ${currentJoined}.`,
+      });
+    }
+    nextMaxMembers = parsedMax;
+    nextOpenSpots = nextMaxMembers - currentJoined;
+    if (nextOpenSpots === 0 && nextStatus === "open") {
+      nextStatus = "closed";
+    } else if (
+      nextOpenSpots > 0 &&
+      body.status === undefined &&
+      project.open_spots === 0 &&
+      project.status === "closed"
+    ) {
+      nextStatus = "open";
+    }
+  }
+
+  if (nextStatus === "open" && nextOpenSpots <= 0) {
     return sendJson(res, 400, {
       error: "This project is already full. Increase team size or keep it closed.",
     });
@@ -390,13 +441,64 @@ async function handleUpdateProject(req, res, projectId) {
 
   db.prepare(`
     UPDATE projects
-    SET status = ?, title = ?, field = ?, description = ?, need = ?
+    SET status = ?, title = ?, field = ?, description = ?, need = ?, max_members = ?, open_spots = ?
     WHERE id = ?
-  `).run(nextStatus, nextTitle, nextField, nextDesc, JSON.stringify(nextNeed), projectId);
+  `).run(
+    nextStatus,
+    nextTitle,
+    nextField,
+    nextDesc,
+    JSON.stringify(nextNeed),
+    nextMaxMembers,
+    nextOpenSpots,
+    projectId
+  );
 
   return sendJson(res, 200, {
     projects: listAllProjects(),
     ...getDashboardForUser(user.id),
+  });
+}
+
+async function handleRemoveProjectMember(req, res, projectId, memberIdRaw) {
+  const owner = getAuthenticatedUser(req);
+  if (!owner) {
+    return sendJson(res, 401, { error: "Authentication required." });
+  }
+
+  const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
+  if (!project) {
+    return sendJson(res, 404, { error: "Project not found." });
+  }
+  if (project.owner_id !== owner.id) {
+    return sendJson(res, 403, { error: "Only the project owner can remove team members." });
+  }
+
+  const memberId = Number(memberIdRaw);
+  if (!Number.isInteger(memberId)) {
+    return sendJson(res, 400, { error: "Invalid member ID." });
+  }
+  if (memberId === owner.id) {
+    return sendJson(res, 400, { error: "You cannot remove yourself as the project owner." });
+  }
+
+  const reqDelete = db
+    .prepare("DELETE FROM project_requests WHERE project_id = ? AND user_id = ? AND status = 'accepted'")
+    .run(projectId, memberId);
+  const invDelete = db
+    .prepare("DELETE FROM project_invites WHERE project_id = ? AND to_user_id = ? AND status = 'accepted'")
+    .run(projectId, memberId);
+
+  if (reqDelete.changes === 0 && invDelete.changes === 0) {
+    return sendJson(res, 404, { error: "Member not found on this team." });
+  }
+
+  const nextOpenSpots = Math.min(project.max_members - 1, project.open_spots + 1);
+  db.prepare("UPDATE projects SET open_spots = ? WHERE id = ?").run(nextOpenSpots, projectId);
+
+  return sendJson(res, 200, {
+    projects: listAllProjects(),
+    ...getDashboardForUser(owner.id),
   });
 }
 
@@ -733,6 +835,16 @@ const server = http.createServer(async (req, res) => {
     const projectPatchMatch = pathname.match(/^\/api\/projects\/([^/]+)$/);
     if (req.method === "PATCH" && projectPatchMatch) {
       return await handleUpdateProject(req, res, decodeURIComponent(projectPatchMatch[1]));
+    }
+
+    const memberDeleteMatch = pathname.match(/^\/api\/projects\/([^/]+)\/members\/(\d+)$/);
+    if (req.method === "DELETE" && memberDeleteMatch) {
+      return await handleRemoveProjectMember(
+        req,
+        res,
+        decodeURIComponent(memberDeleteMatch[1]),
+        memberDeleteMatch[2]
+      );
     }
 
     if (req.method === "GET" && pathname === "/api/students") {
