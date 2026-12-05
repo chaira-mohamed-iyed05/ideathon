@@ -1,5 +1,3 @@
-import { Icon } from "./Icon";
-
 export function HowItWorks({ steps }) {
   return (
     <section id="how">
@@ -11,9 +9,6 @@ export function HowItWorks({ steps }) {
         <div className="steps">
           {steps.map((step) => (
             <div className="step" key={step.title}>
-              <div className="ic">
-                <Icon name={step.icon} />
-              </div>
               <h3>{step.title}</h3>
               <p>{step.description}</p>
             </div>

@@ -59,9 +59,6 @@ export function StartProjectPage({ user, onCreateProject }) {
         <div className="wrap">
           <div className="auth-single">
             <div className="auth-card">
-              <div className="ic" style={{ marginBottom: 14 }}>
-                <Icon name="bulb" />
-              </div>
               <h2>Start a Project</h2>
               <p className="auth-sub">
                 Sign up or log in first so students know who owns the project and where to send join requests.

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Icon } from "../components/Icon";
 
 export function LoginPage({ onLogin }) {
   const navigate = useNavigate();
@@ -33,9 +32,6 @@ export function LoginPage({ onLogin }) {
       <div className="wrap">
         <div className="auth-single">
           <form className="auth-card" onSubmit={handleSubmit} noValidate>
-            <div className="ic" style={{ marginBottom: 14 }}>
-              <Icon name="user" />
-            </div>
             <h2>Welcome back</h2>
             <p className="auth-sub">
               New to CollabU? <Link to="/signup">Create an account</Link>

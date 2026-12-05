@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { INTEREST_OPTIONS, ROLE_OPTIONS, SKILL_OPTIONS } from "../data/mockData";
-import { Icon } from "../components/Icon";
 import { SelectWithOther } from "../components/SelectWithOther";
 import { TagPicker } from "../components/TagPicker";
 
@@ -147,9 +146,6 @@ export function ProfilePage({
 
           <div className="profile-side">
             <div className="card">
-              <div className="ic">
-                <Icon name="rocket" />
-              </div>
               <h3>Project Join Requests ({joinedProjects.length})</h3>
               {joinedProjects.length === 0 ? (
                 <p>
@@ -169,9 +165,6 @@ export function ProfilePage({
             </div>
 
             <div className="card">
-              <div className="ic">
-                <Icon name="users" />
-              </div>
               <h3>Invited Teammates ({invitedStudents.length})</h3>
               {invitedStudents.length === 0 ? (
                 <p>
