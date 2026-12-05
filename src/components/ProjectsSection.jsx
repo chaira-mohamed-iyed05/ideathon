@@ -3,12 +3,6 @@ import { Link } from "react-router-dom";
 import { Icon } from "./Icon";
 import { SearchBar } from "./SearchBar";
 
-function getFieldIcon(field) {
-  if (field === "AI") return "spark";
-  if (field === "Business") return "bulb";
-  return "rocket";
-}
-
 export function ProjectsSection({
   projects,
   currentUserId,
@@ -102,9 +96,7 @@ export function ProjectsSection({
               return (
                 <article className="card" key={project.id}>
                   <div className="mrow">
-                    <div className="ic">
-                      <Icon name={getFieldIcon(project.field)} />
-                    </div>
+                    <span className="field-pill">{project.field}</span>
                     <span className="owner-line">by {project.ownerName}</span>
                     {isOwner ? (
                       <span className="you-badge" style={{ marginLeft: "auto" }}>

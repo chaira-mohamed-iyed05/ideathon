@@ -882,6 +882,17 @@ footer {
   font-weight: 500;
 }
 
+.field-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--bg2);
+  color: var(--violet);
+  border: 1px solid var(--line);
+}
+
 .nav-badge {
   display: inline-grid;
   place-items: center;

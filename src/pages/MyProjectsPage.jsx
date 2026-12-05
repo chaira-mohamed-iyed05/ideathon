@@ -1,12 +1,6 @@
 import { Link, Navigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
 
-function getFieldIcon(field) {
-  if (field === "AI") return "spark";
-  if (field === "Business") return "bulb";
-  return "rocket";
-}
-
 export function MyProjectsPage({
   user,
   dashboard,
@@ -64,9 +58,6 @@ export function MyProjectsPage({
                 return (
                   <article className="card manage-card" key={project.id}>
                     <div className="mrow">
-                      <div className="ic">
-                        <Icon name={getFieldIcon(project.field)} />
-                      </div>
                       <div>
                         <h3>{project.title}</h3>
                         <p>{project.field}</p>

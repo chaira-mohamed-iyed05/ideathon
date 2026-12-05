@@ -6,10 +6,7 @@ export function Hero() {
     <div className="hero" id="home">
       <div className="wrap">
         <div>
-          <div className="tag">
-            <Icon name="spark" />
-            Your idea deserves the right team.
-          </div>
+          <div className="tag">Your idea deserves the right team.</div>
           <h1>Great Ideas Need Great Teams.</h1>
           <p>
             Propose a project, discover ideas looking for teammates, and build a balanced

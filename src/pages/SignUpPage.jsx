@@ -80,10 +80,7 @@ export function SignUpPage({ onSignup }) {
       <div className="wrap">
         <div className="auth-shell">
           <div className="auth-aside">
-            <div className="tag">
-              <Icon name="spark" />
-              Create your CollabU account
-            </div>
+            <div className="tag">Create your CollabU account</div>
             <h1>Build your student profile once. Get matched everywhere.</h1>
             <p>
               Tell us what you bring to a team, how many hours you have each week, and
